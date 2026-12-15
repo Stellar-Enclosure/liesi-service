@@ -1,0 +1,97 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:9090}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+spring:
+  application:
+    name: liesi-service
+  datasource:
+    url: ${LIESI_DB_URL:jdbc:postgresql://localhost:5432/liesi?stringtype=unspecified}
+    username: ${LIESI_DB_USERNAME:liesi}
+    password: ${LIESI_DB_PASSWORD:liesi}
+    driver-class-name: ${LIESI_DB_DRIVER:org.postgresql.Driver}
+  flyway:
+    enabled: ${LIESI_FLYWAY_ENABLED:true}
+    locations: classpath:db/migration/liesi
+    table: flyway_schema_history_liesi
+    baseline-on-migrate: true
+  autoconfigure:
+    exclude:
+      - org.redisson.spring.starter.RedissonAutoConfigurationV4
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jackson2:
+    serialization:
+      write-dates-as-timestamps: false
+
+liesi:
+  zongren:
+    issuer: ${ZONGREN_JWT_ISSUER:https://zongren.stellar.internal}
+    jwks-uri: ${ZONGREN_JWKS_URI:http://zongren-service:8080/.well-known/jwks.json}
+    audience: ${ZONGREN_JWT_AUDIENCE:stellar-toc}
+    redis-key-prefix: ${ZONGREN_SESSION_REDIS_KEY_PREFIX:stellar:zr:sess}
+  bodu:
+    internal-base-url: ${BODU_INTERNAL_BASE_URL:http://bodu-service:8080}
+    audience: ${BODU_OAUTH_AUDIENCE:bodu}
+    scopes:
+      - bodu:grant
+      - bodu:quota
+
+tianquan:
+  auth:
+    enabled: ${TIANQUAN_AUTH_ENABLED:true}
+    issuer: ${TIANQUAN_AUTH_ISSUER:https://tianquan.stellar.internal}
+    jwks-uri: ${TIANQUAN_AUTH_JWKS_URI:http://tianquan-service:18120/oauth2/jwks}
+    token-uri: ${TIANQUAN_AUTH_TOKEN_URI:http://tianquan-service:18120/oauth2/token}
+    audience: ${TIANQUAN_AUTH_AUDIENCE:}
+    trust-cert-path: ${TIANQUAN_AUTH_TRUST_CERT_PATH:/etc/stellar/trust/ca.crt}
+    redis:
+      enabled: ${TIANQUAN_AUTH_REDIS_ENABLED:false}
+      cluster: ${TIANQUAN_AUTH_REDIS_CLUSTER:true}
+      ssl: ${TIANQUAN_AUTH_REDIS_SSL:true}
+      host: ${TIANQUAN_AUTH_REDIS_HOST:redis-test-leader.data-test.svc.cluster.local}
+      port: ${TIANQUAN_AUTH_REDIS_PORT:6379}
+      username: ${TIANQUAN_AUTH_REDIS_USERNAME:}
+      password: ${TIANQUAN_AUTH_REDIS_PASSWORD:}
+      trust-cert-path: ${TIANQUAN_AUTH_REDIS_TRUST_CERT_PATH:/etc/stellar/trust/ca.crt}
+      key-prefix: ${TIANQUAN_AUTH_REDIS_KEY_PREFIX:tq:auth:sess}
+    client:
+      client-id: ${TIANQUAN_CLIENT_ID:liesi-service}
+      client-secret: ${TIANQUAN_CLIENT_SECRET:}
+      default-scopes:
+        - bodu:grant
+        - bodu:quota
+
+stellar-enclosure:
+  yuheng:
+    openapi:
+      push:
+        enabled: ${YUHENG_OPENAPI_PUSH_ENABLED:false}
+
+egon:
+  cola:
+    component:
+      yuheng:
+        openapi:
+          enabled: ${YUHENG_OPENAPI_PUSH_ENABLED:false}
+          published-groups:
+            - liesi
+          biz-code: ${LIESI_RESOURCE_BIZ_CODE:tianshi}
+          application-code: ${LIESI_RESOURCE_APP_CODE:liesi-service}
+          application-name: ${LIESI_APPLICATION_NAME:Liesi Service}
+          env: ${DEPLOYMENT_ENV:local}
+          namespace: ${DEPLOYMENT_NAMESPACE:default}
+          artifact-version: 0.1.0
+          build-id: ${LIESI_BUILD_ID:local}
