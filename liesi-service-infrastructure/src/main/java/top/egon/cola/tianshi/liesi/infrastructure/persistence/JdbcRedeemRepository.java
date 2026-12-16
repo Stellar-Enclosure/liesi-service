@@ -6,12 +6,15 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeSqlHelper;
 import top.egon.cola.tianshi.liesi.domain.gateway.RedeemRepository;
 import top.egon.cola.tianshi.liesi.domain.model.RedeemBatch;
 import top.egon.cola.tianshi.liesi.domain.model.RedeemCode;
 import top.egon.cola.tianshi.liesi.domain.model.RedeemRecord;
 
 import java.sql.PreparedStatement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -62,13 +65,19 @@ public class JdbcRedeemRepository implements RedeemRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
+    private record ScopeOwner(Long orgId, Long deptId, String createUserId) {
+    }
+
     @Override
     public List<RedeemBatch> findAllBatches(long tenantId) {
-        return jdbcTemplate.query(
-                "SELECT * FROM ls_redeem_batch WHERE tenant_id = ? ORDER BY id DESC",
-                BATCH_MAPPER,
-                tenantId
+        StringBuilder sql = new StringBuilder("SELECT * FROM ls_redeem_batch WHERE tenant_id = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        TianquanDataScopeSqlHelper.appendReadPredicate(
+                sql, params, TianquanDataScopeSqlHelper.SqlColumns.standard(null)
         );
+        sql.append(" ORDER BY id DESC");
+        return jdbcTemplate.query(sql.toString(), BATCH_MAPPER, params.toArray());
     }
 
     @Override
@@ -79,7 +88,16 @@ public class JdbcRedeemRepository implements RedeemRepository {
                 tenantId,
                 batchId
         );
-        return rows.stream().findFirst();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        if (TianquanDataScopeContext.currentQueryScope() != null) {
+            ScopeOwner owner = loadBatchScopeOwner(tenantId, batchId);
+            if (owner != null) {
+                TianquanDataScopeContext.assertReadAllowed(owner.orgId(), owner.deptId(), null, owner.createUserId());
+            }
+        }
+        return Optional.of(rows.getFirst());
     }
 
     @Override
@@ -94,12 +112,16 @@ public class JdbcRedeemRepository implements RedeemRepository {
 
     @Override
     public RedeemBatch insertBatch(RedeemBatch b) {
+        long orgId = TianquanDataScopeContext.currentOrgId();
+        long deptId = TianquanDataScopeContext.currentDeptId();
+        String createUserId = TianquanDataScopeSqlHelper.currentCreateUserId("");
         String sql = """
                 INSERT INTO ls_redeem_batch (
                     tenant_id, app_code, batch_code, title_zh, title_en, code_mode,
                     reward_plan_code, reward_days, reward_ai_credits,
-                    total_codes, max_uses_per_code, redeemed_count, expires_at, status, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    total_codes, max_uses_per_code, redeemed_count, expires_at, status, created_at,
+                    org_id, dept_id, create_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
         KeyHolder kh = new GeneratedKeyHolder();
         jdbcTemplate.update(con -> {
@@ -119,6 +141,9 @@ public class JdbcRedeemRepository implements RedeemRepository {
             ps.setObject(13, JdbcSupport.toOffsetUtc(b.getExpiresAt()));
             ps.setString(14, b.getStatus());
             ps.setObject(15, JdbcSupport.toOffsetUtc(b.getCreatedAt()));
+            ps.setLong(16, orgId);
+            ps.setLong(17, deptId);
+            ps.setString(18, createUserId);
             return ps;
         }, kh);
         b.setId(JdbcSupport.extractGeneratedId(kh));
@@ -127,6 +152,11 @@ public class JdbcRedeemRepository implements RedeemRepository {
 
     @Override
     public boolean updateBatchStatus(long tenantId, long batchId, String status) {
+        ScopeOwner owner = loadBatchScopeOwner(tenantId, batchId);
+        if (owner == null) {
+            return false;
+        }
+        TianquanDataScopeContext.assertWriteAllowed(owner.orgId(), owner.deptId(), null, owner.createUserId());
         int rows = jdbcTemplate.update(
                 "UPDATE ls_redeem_batch SET status = ? WHERE tenant_id = ? AND id = ?",
                 status,
@@ -249,12 +279,24 @@ public class JdbcRedeemRepository implements RedeemRepository {
 
     @Override
     public long countBatches(long tenantId) {
-        Long count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM ls_redeem_batch WHERE tenant_id = ?",
-                Long.class,
-                tenantId
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM ls_redeem_batch WHERE tenant_id = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        TianquanDataScopeSqlHelper.appendReadPredicate(
+                sql, params, TianquanDataScopeSqlHelper.SqlColumns.standard(null)
         );
+        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, params.toArray());
         return count == null ? 0L : count;
+    }
+
+    private ScopeOwner loadBatchScopeOwner(long tenantId, long batchId) {
+        List<ScopeOwner> rows = jdbcTemplate.query(
+                "SELECT org_id, dept_id, create_user_id FROM ls_redeem_batch WHERE tenant_id = ? AND id = ?",
+                (rs, rowNum) -> new ScopeOwner(rs.getLong("org_id"), rs.getLong("dept_id"), rs.getString("create_user_id")),
+                tenantId,
+                batchId
+        );
+        return rows.isEmpty() ? null : rows.getFirst();
     }
 
     @Override

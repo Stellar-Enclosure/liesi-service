@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScope;
 import top.egon.cola.tianshi.liesi.application.LiesiAdminMarketingApplicationService;
 import top.egon.cola.tianshi.liesi.common.LiesiApiResponse;
 import top.egon.cola.tianshi.liesi.common.LiesiLocale;
@@ -21,6 +22,7 @@ public class LiesiAdminController {
     private final LiesiAdminMarketingApplicationService adminService;
 
     @GetMapping("/overview")
+    @TianquanDataScope(menu = "liesi.page.overview")
     public LiesiApiResponse<AdminOverviewDTO> overview(
             @AuthenticationPrincipal StaffPrincipal staff,
             @RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String lang
@@ -30,6 +32,7 @@ public class LiesiAdminController {
     }
 
     @GetMapping("/campaigns")
+    @TianquanDataScope(menu = "liesi.page.campaigns")
     public LiesiApiResponse<List<AdminCampaignDTO>> listCampaigns(
             @AuthenticationPrincipal StaffPrincipal staff,
             @RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String lang
@@ -39,6 +42,11 @@ public class LiesiAdminController {
     }
 
     @PostMapping("/campaigns")
+    @TianquanDataScope(
+            menu = "liesi.page.campaigns",
+            action = "liesi:campaign:write",
+            mode = TianquanDataScope.Mode.WRITE
+    )
     public LiesiApiResponse<AdminCampaignDTO> createCampaign(
             @AuthenticationPrincipal StaffPrincipal staff,
             @Valid @RequestBody SaveCampaignRequest body,
@@ -49,6 +57,11 @@ public class LiesiAdminController {
     }
 
     @PutMapping("/campaigns/{id}")
+    @TianquanDataScope(
+            menu = "liesi.page.campaigns",
+            action = "liesi:campaign:write",
+            mode = TianquanDataScope.Mode.WRITE
+    )
     public LiesiApiResponse<AdminCampaignDTO> updateCampaign(
             @AuthenticationPrincipal StaffPrincipal staff,
             @PathVariable("id") long id,
@@ -60,6 +73,11 @@ public class LiesiAdminController {
     }
 
     @PatchMapping("/campaigns/{id}/status")
+    @TianquanDataScope(
+            menu = "liesi.page.campaigns",
+            action = "liesi:campaign:write",
+            mode = TianquanDataScope.Mode.WRITE
+    )
     public LiesiApiResponse<AdminCampaignDTO> patchCampaignStatus(
             @AuthenticationPrincipal StaffPrincipal staff,
             @PathVariable("id") long id,
@@ -71,6 +89,7 @@ public class LiesiAdminController {
     }
 
     @GetMapping("/redeem-batches")
+    @TianquanDataScope(menu = "liesi.page.redeem")
     public LiesiApiResponse<List<AdminRedeemBatchDTO>> listBatches(
             @AuthenticationPrincipal StaffPrincipal staff,
             @RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String lang
@@ -80,6 +99,11 @@ public class LiesiAdminController {
     }
 
     @PostMapping("/redeem-batches")
+    @TianquanDataScope(
+            menu = "liesi.page.redeem",
+            action = "liesi:redeem:write",
+            mode = TianquanDataScope.Mode.WRITE
+    )
     public LiesiApiResponse<AdminRedeemBatchDTO> createBatch(
             @AuthenticationPrincipal StaffPrincipal staff,
             @Valid @RequestBody CreateRedeemBatchRequest body,
@@ -90,6 +114,7 @@ public class LiesiAdminController {
     }
 
     @GetMapping("/redeem-batches/{id}/codes")
+    @TianquanDataScope(menu = "liesi.page.redeem")
     public LiesiApiResponse<List<AdminRedeemCodeDTO>> listBatchCodes(
             @AuthenticationPrincipal StaffPrincipal staff,
             @PathVariable("id") long id,
@@ -100,6 +125,11 @@ public class LiesiAdminController {
     }
 
     @PatchMapping("/redeem-batches/{id}/status")
+    @TianquanDataScope(
+            menu = "liesi.page.redeem",
+            action = "liesi:redeem:write",
+            mode = TianquanDataScope.Mode.WRITE
+    )
     public LiesiApiResponse<AdminRedeemBatchDTO> patchBatchStatus(
             @AuthenticationPrincipal StaffPrincipal staff,
             @PathVariable("id") long id,
@@ -111,6 +141,7 @@ public class LiesiAdminController {
     }
 
     @GetMapping("/referrals")
+    @TianquanDataScope(menu = "liesi.page.referrals")
     public LiesiApiResponse<List<AdminReferralRelationDTO>> listReferrals(
             @AuthenticationPrincipal StaffPrincipal staff,
             @RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String lang
@@ -120,6 +151,7 @@ public class LiesiAdminController {
     }
 
     @GetMapping("/reward-logs")
+    @TianquanDataScope(menu = "liesi.page.referrals")
     public LiesiApiResponse<List<AdminRewardLogDTO>> listRewardLogs(
             @AuthenticationPrincipal StaffPrincipal staff,
             @RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String lang
@@ -129,6 +161,10 @@ public class LiesiAdminController {
     }
 
     @PostMapping("/reward-logs/{id}/retry")
+    @TianquanDataScope(
+            menu = "liesi.page.referrals",
+            mode = TianquanDataScope.Mode.WRITE
+    )
     public LiesiApiResponse<AdminRewardLogDTO> retryRewardLog(
             @AuthenticationPrincipal StaffPrincipal staff,
             @PathVariable("id") long id,

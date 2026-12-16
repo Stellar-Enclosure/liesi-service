@@ -6,10 +6,13 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeSqlHelper;
 import top.egon.cola.tianshi.liesi.domain.gateway.RewardLogRepository;
 import top.egon.cola.tianshi.liesi.domain.model.RewardLog;
 
 import java.sql.PreparedStatement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,6 +38,9 @@ public class JdbcRewardLogRepository implements RewardLogRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
+    private record ScopeOwner(Long orgId, Long deptId, String createUserId) {
+    }
+
     @Override
     public Optional<RewardLog> findById(long tenantId, long id) {
         List<RewardLog> rows = jdbcTemplate.query(
@@ -43,7 +49,16 @@ public class JdbcRewardLogRepository implements RewardLogRepository {
                 tenantId,
                 id
         );
-        return rows.stream().findFirst();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        if (TianquanDataScopeContext.currentActionScope() != null || TianquanDataScopeContext.currentQueryScope() != null) {
+            ScopeOwner owner = loadScopeOwnerById(id);
+            if (owner != null) {
+                TianquanDataScopeContext.assertWriteAllowed(owner.orgId(), owner.deptId(), null, owner.createUserId());
+            }
+        }
+        return Optional.of(rows.getFirst());
     }
 
     @Override
@@ -87,6 +102,12 @@ public class JdbcRewardLogRepository implements RewardLogRepository {
 
     @Override
     public void updateFulfillmentStatus(long id, String status, String detailMessage) {
+        if (TianquanDataScopeContext.currentActionScope() != null) {
+            ScopeOwner owner = loadScopeOwnerById(id);
+            if (owner != null) {
+                TianquanDataScopeContext.assertWriteAllowed(owner.orgId(), owner.deptId(), null, owner.createUserId());
+            }
+        }
         String msg = detailMessage == null ? "" : detailMessage;
         if (msg.length() > 250) {
             msg = msg.substring(0, 250);
@@ -101,21 +122,35 @@ public class JdbcRewardLogRepository implements RewardLogRepository {
 
     @Override
     public List<RewardLog> findAllByTenant(long tenantId) {
-        return jdbcTemplate.query(
-                "SELECT * FROM ls_reward_log WHERE tenant_id = ? ORDER BY id DESC",
-                LOG_MAPPER,
-                tenantId
+        StringBuilder sql = new StringBuilder("SELECT * FROM ls_reward_log WHERE tenant_id = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        TianquanDataScopeSqlHelper.appendReadPredicate(
+                sql, params, TianquanDataScopeSqlHelper.SqlColumns.standard(null)
         );
+        sql.append(" ORDER BY id DESC");
+        return jdbcTemplate.query(sql.toString(), LOG_MAPPER, params.toArray());
     }
 
     @Override
     public long countByStatus(long tenantId, String status) {
-        Long count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM ls_reward_log WHERE tenant_id = ? AND fulfillment_status = ?",
-                Long.class,
-                tenantId,
-                status
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM ls_reward_log WHERE tenant_id = ? AND fulfillment_status = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        params.add(status);
+        TianquanDataScopeSqlHelper.appendReadPredicate(
+                sql, params, TianquanDataScopeSqlHelper.SqlColumns.standard(null)
         );
+        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, params.toArray());
         return count == null ? 0L : count;
+    }
+
+    private ScopeOwner loadScopeOwnerById(long id) {
+        List<ScopeOwner> rows = jdbcTemplate.query(
+                "SELECT org_id, dept_id, create_user_id FROM ls_reward_log WHERE id = ?",
+                (rs, rowNum) -> new ScopeOwner(rs.getLong("org_id"), rs.getLong("dept_id"), rs.getString("create_user_id")),
+                id
+        );
+        return rows.isEmpty() ? null : rows.getFirst();
     }
 }

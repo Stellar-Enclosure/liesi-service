@@ -3,9 +3,11 @@ package top.egon.cola.tianshi.liesi.adapter.web;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeAccessDeniedException;
 import top.egon.cola.tianshi.liesi.common.LiesiApiResponse;
 import top.egon.cola.tianshi.liesi.common.LiesiBizException;
 import top.egon.cola.tianshi.liesi.common.LiesiLocale;
@@ -18,6 +20,18 @@ public class LiesiGlobalExceptionHandler {
         LiesiLocale locale = LiesiLocale.fromAcceptLanguage(req.getHeader(HttpHeaders.ACCEPT_LANGUAGE));
         return ResponseEntity.status(ex.getStatus())
                 .body(LiesiApiResponse.fail(ex.getStatus(), ex.localizedMessage(locale)));
+    }
+
+    @ExceptionHandler({TianquanDataScopeAccessDeniedException.class, AccessDeniedException.class})
+    public ResponseEntity<LiesiApiResponse<Void>> handleAccessDenied(
+            AccessDeniedException ex,
+            HttpServletRequest req
+    ) {
+        LiesiLocale locale = LiesiLocale.fromAcceptLanguage(req.getHeader(HttpHeaders.ACCEPT_LANGUAGE));
+        String msg = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : locale.pick("当前账号缺少操作权限或超出数据权限范围", "Access denied by RBAC3 permission or data scope");
+        return ResponseEntity.status(403).body(LiesiApiResponse.fail(403, msg));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

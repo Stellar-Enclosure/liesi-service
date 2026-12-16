@@ -6,6 +6,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +26,9 @@ import top.egon.cola.platform.tianquan.auth.starter.TianquanAuthProperties;
 import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerificationException;
 import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerifier;
 import top.egon.cola.platform.tianquan.auth.starter.TianquanVerifiedJwtVO;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeProvider;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanMeDataScopeVO;
 import top.egon.cola.tianshi.liesi.application.LiesiAuthApplicationService;
 import top.egon.cola.tianshi.liesi.common.LiesiApiResponse;
 import top.egon.cola.tianshi.liesi.common.LiesiBizException;
@@ -36,6 +41,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+@Slf4j
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
 public class LiesiSecurityConfiguration {
@@ -50,12 +56,14 @@ public class LiesiSecurityConfiguration {
             LiesiAuthApplicationService liesiAuthService,
             TianquanJwtVerifier tianquanJwtVerifier,
             TianquanAuthProperties tianquanAuthProperties,
+            ObjectProvider<TianquanDataScopeProvider> dataScopeProvider,
             ObjectMapper objectMapper
     ) throws Exception {
         ThreePlaneJwtFilter filter = new ThreePlaneJwtFilter(
                 liesiAuthService,
                 tianquanJwtVerifier,
                 tianquanAuthProperties,
+                dataScopeProvider,
                 objectMapper
         );
 
@@ -109,17 +117,20 @@ public class LiesiSecurityConfiguration {
         private final LiesiAuthApplicationService liesiAuthService;
         private final TianquanJwtVerifier tianquanJwtVerifier;
         private final TianquanAuthProperties tianquanAuthProperties;
+        private final ObjectProvider<TianquanDataScopeProvider> dataScopeProvider;
         private final ObjectMapper objectMapper;
 
         ThreePlaneJwtFilter(
                 LiesiAuthApplicationService liesiAuthService,
                 TianquanJwtVerifier tianquanJwtVerifier,
                 TianquanAuthProperties tianquanAuthProperties,
+                ObjectProvider<TianquanDataScopeProvider> dataScopeProvider,
                 ObjectMapper objectMapper
         ) {
             this.liesiAuthService = liesiAuthService;
             this.tianquanJwtVerifier = tianquanJwtVerifier;
             this.tianquanAuthProperties = tianquanAuthProperties;
+            this.dataScopeProvider = dataScopeProvider;
             this.objectMapper = objectMapper;
         }
 
@@ -208,6 +219,43 @@ public class LiesiSecurityConfiguration {
                             List.of(new SimpleGrantedAuthority(AUTHORITY_TOB_STAFF))
                     );
                     SecurityContextHolder.getContext().setAuthentication(auth);
+
+                    TianquanMeDataScopeVO dataScope = null;
+                    if (TianquanDataScopeContext.currentActor() == null
+                            && tianquanAuthProperties.getDataScope().isEnabled()) {
+                        TianquanDataScopeProvider provider = dataScopeProvider.getIfAvailable();
+                        if (provider != null) {
+                            String appCode = tianquanAuthProperties.getDataScope().getAppCode();
+                            try {
+                                dataScope = provider.load(token, appCode).orElse(null);
+                            } catch (RuntimeException ex) {
+                                if (tianquanAuthProperties.getDataScope().isFailClosed()) {
+                                    log.warn("Failed to resolve Tianquan DataScope (failClosed=true): {}", ex.getMessage());
+                                    SecurityContextHolder.clearContext();
+                                    writeJsonError(req, resp, objectMapper, 403,
+                                            "无法验证当前账号的数据权限范围",
+                                            "Unable to resolve RBAC3 data scope");
+                                    return;
+                                }
+                                log.warn("Failed to resolve Tianquan DataScope (failClosed=false): {}", ex.getMessage());
+                            }
+                            if (dataScope == null && tianquanAuthProperties.getDataScope().isFailClosed()) {
+                                SecurityContextHolder.clearContext();
+                                writeJsonError(req, resp, objectMapper, 403,
+                                        "无法验证当前账号的数据权限范围",
+                                        "Unable to resolve RBAC3 data scope");
+                                return;
+                            }
+                        }
+                    }
+                    if (dataScope != null) {
+                        try (TianquanDataScopeContext.ScopeToken ignored = TianquanDataScopeContext.openActor(dataScope)) {
+                            chain.doFilter(req, resp);
+                        }
+                    } else {
+                        chain.doFilter(req, resp);
+                    }
+                    return;
                 } else {
                     if (verified.kind() != TianquanVerifiedJwtVO.TokenKind.SERVICE_ACCESS) {
                         writeJsonError(req, resp, objectMapper, 401,

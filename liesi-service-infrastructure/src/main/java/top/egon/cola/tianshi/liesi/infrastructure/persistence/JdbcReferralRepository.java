@@ -6,12 +6,14 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeSqlHelper;
 import top.egon.cola.tianshi.liesi.domain.gateway.ReferralRepository;
 import top.egon.cola.tianshi.liesi.domain.model.ReferralProfile;
 import top.egon.cola.tianshi.liesi.domain.model.ReferralRelation;
 
 import java.sql.PreparedStatement;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -170,11 +172,14 @@ public class JdbcReferralRepository implements ReferralRepository {
 
     @Override
     public List<ReferralRelation> findAllRelations(long tenantId) {
-        return jdbcTemplate.query(
-                "SELECT * FROM ls_referral_relation WHERE tenant_id = ? ORDER BY id DESC",
-                RELATION_MAPPER,
-                tenantId
+        StringBuilder sql = new StringBuilder("SELECT * FROM ls_referral_relation WHERE tenant_id = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        TianquanDataScopeSqlHelper.appendReadPredicate(
+                sql, params, TianquanDataScopeSqlHelper.SqlColumns.standard(null)
         );
+        sql.append(" ORDER BY id DESC");
+        return jdbcTemplate.query(sql.toString(), RELATION_MAPPER, params.toArray());
     }
 
     @Override
@@ -220,21 +225,25 @@ public class JdbcReferralRepository implements ReferralRepository {
 
     @Override
     public long countRelations(long tenantId) {
-        Long count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM ls_referral_relation WHERE tenant_id = ?",
-                Long.class,
-                tenantId
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM ls_referral_relation WHERE tenant_id = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        TianquanDataScopeSqlHelper.appendReadPredicate(
+                sql, params, TianquanDataScopeSqlHelper.SqlColumns.standard(null)
         );
+        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, params.toArray());
         return count == null ? 0L : count;
     }
 
     @Override
     public long countQualifiedRelations(long tenantId) {
-        Long count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM ls_referral_relation WHERE tenant_id = ? AND status = 'QUALIFIED'",
-                Long.class,
-                tenantId
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM ls_referral_relation WHERE tenant_id = ? AND status = 'QUALIFIED'");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        TianquanDataScopeSqlHelper.appendReadPredicate(
+                sql, params, TianquanDataScopeSqlHelper.SqlColumns.standard(null)
         );
+        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, params.toArray());
         return count == null ? 0L : count;
     }
 }

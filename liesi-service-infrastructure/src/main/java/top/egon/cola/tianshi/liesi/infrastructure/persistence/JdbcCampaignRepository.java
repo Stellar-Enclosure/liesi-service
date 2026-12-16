@@ -6,12 +6,15 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeContext;
+import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeSqlHelper;
 import top.egon.cola.tianshi.liesi.domain.gateway.CampaignRepository;
 import top.egon.cola.tianshi.liesi.domain.model.Campaign;
 import top.egon.cola.tianshi.liesi.domain.model.CampaignClaim;
 
 import java.sql.PreparedStatement;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -72,13 +75,19 @@ public class JdbcCampaignRepository implements CampaignRepository {
         return jdbcTemplate.query(sql, CAMPAIGN_MAPPER, tenantId, appCode, nowUtc, nowUtc);
     }
 
+    private record ScopeOwner(Long orgId, Long deptId, String createUserId) {
+    }
+
     @Override
     public List<Campaign> findAllByTenant(long tenantId) {
-        return jdbcTemplate.query(
-                "SELECT * FROM ls_campaign WHERE tenant_id = ? ORDER BY id ASC",
-                CAMPAIGN_MAPPER,
-                tenantId
+        StringBuilder sql = new StringBuilder("SELECT * FROM ls_campaign WHERE tenant_id = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        TianquanDataScopeSqlHelper.appendReadPredicate(
+                sql, params, TianquanDataScopeSqlHelper.SqlColumns.standard(null)
         );
+        sql.append(" ORDER BY id ASC");
+        return jdbcTemplate.query(sql.toString(), CAMPAIGN_MAPPER, params.toArray());
     }
 
     @Override
@@ -89,7 +98,16 @@ public class JdbcCampaignRepository implements CampaignRepository {
                 tenantId,
                 id
         );
-        return rows.stream().findFirst();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        if (TianquanDataScopeContext.currentQueryScope() != null) {
+            ScopeOwner owner = loadScopeOwner(tenantId, id);
+            if (owner != null) {
+                TianquanDataScopeContext.assertReadAllowed(owner.orgId(), owner.deptId(), null, owner.createUserId());
+            }
+        }
+        return Optional.of(rows.getFirst());
     }
 
     @Override
@@ -106,13 +124,17 @@ public class JdbcCampaignRepository implements CampaignRepository {
 
     @Override
     public Campaign insert(Campaign c) {
+        long orgId = TianquanDataScopeContext.currentOrgId();
+        long deptId = TianquanDataScopeContext.currentDeptId();
+        String createUserId = TianquanDataScopeSqlHelper.currentCreateUserId("");
         String sql = """
                 INSERT INTO ls_campaign (
                     tenant_id, app_code, campaign_code, name_zh, name_en, campaign_type,
                     edu_required, reward_plan_code, reward_days, reward_ai_credits,
                     max_claims, claimed_count, start_at, end_at, status,
-                    description_zh, description_en, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    description_zh, description_en, created_at, updated_at,
+                    org_id, dept_id, create_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
         KeyHolder kh = new GeneratedKeyHolder();
         jdbcTemplate.update(con -> {
@@ -136,6 +158,9 @@ public class JdbcCampaignRepository implements CampaignRepository {
             ps.setString(17, c.getDescriptionEn());
             ps.setObject(18, JdbcSupport.toOffsetUtc(c.getCreatedAt()));
             ps.setObject(19, JdbcSupport.toOffsetUtc(c.getUpdatedAt()));
+            ps.setLong(20, orgId);
+            ps.setLong(21, deptId);
+            ps.setString(22, createUserId);
             return ps;
         }, kh);
         c.setId(JdbcSupport.extractGeneratedId(kh));
@@ -144,6 +169,10 @@ public class JdbcCampaignRepository implements CampaignRepository {
 
     @Override
     public Campaign update(Campaign c) {
+        ScopeOwner owner = loadScopeOwner(c.getTenantId(), c.getId());
+        if (owner != null) {
+            TianquanDataScopeContext.assertWriteAllowed(owner.orgId(), owner.deptId(), null, owner.createUserId());
+        }
         String sql = """
                 UPDATE ls_campaign
                 SET app_code = ?,
@@ -190,6 +219,11 @@ public class JdbcCampaignRepository implements CampaignRepository {
 
     @Override
     public boolean updateStatus(long tenantId, long id, String status, Instant updatedAt) {
+        ScopeOwner owner = loadScopeOwner(tenantId, id);
+        if (owner == null) {
+            return false;
+        }
+        TianquanDataScopeContext.assertWriteAllowed(owner.orgId(), owner.deptId(), null, owner.createUserId());
         int rows = jdbcTemplate.update(
                 "UPDATE ls_campaign SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ?",
                 status,
@@ -264,12 +298,24 @@ public class JdbcCampaignRepository implements CampaignRepository {
 
     @Override
     public long countActiveCampaigns(long tenantId) {
-        Long count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM ls_campaign WHERE tenant_id = ? AND status = 'ACTIVE'",
-                Long.class,
-                tenantId
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM ls_campaign WHERE tenant_id = ? AND status = 'ACTIVE'");
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        TianquanDataScopeSqlHelper.appendReadPredicate(
+                sql, params, TianquanDataScopeSqlHelper.SqlColumns.standard(null)
         );
+        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, params.toArray());
         return count == null ? 0L : count;
+    }
+
+    private ScopeOwner loadScopeOwner(long tenantId, long id) {
+        List<ScopeOwner> rows = jdbcTemplate.query(
+                "SELECT org_id, dept_id, create_user_id FROM ls_campaign WHERE tenant_id = ? AND id = ?",
+                (rs, rowNum) -> new ScopeOwner(rs.getLong("org_id"), rs.getLong("dept_id"), rs.getString("create_user_id")),
+                tenantId,
+                id
+        );
+        return rows.isEmpty() ? null : rows.getFirst();
     }
 
     @Override
