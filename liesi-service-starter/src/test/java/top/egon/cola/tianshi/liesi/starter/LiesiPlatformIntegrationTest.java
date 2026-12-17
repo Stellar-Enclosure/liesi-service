@@ -20,7 +20,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerifier;
-import top.egon.cola.tianshi.liesi.common.auth.ZongrenJwksKeySource;
+import top.egon.cola.tianshi.zongren.auth.starter.ZongrenJwksKeySource;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;

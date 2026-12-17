@@ -21,7 +21,7 @@ import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerifier;
 import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanCompiledScopeVO;
 import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeProvider;
 import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanMeDataScopeVO;
-import top.egon.cola.tianshi.liesi.common.auth.ZongrenJwksKeySource;
+import top.egon.cola.tianshi.zongren.auth.starter.ZongrenJwksKeySource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
