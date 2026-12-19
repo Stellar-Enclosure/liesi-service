@@ -21,11 +21,6 @@ spring:
     username: ${LIESI_DB_USERNAME:liesi}
     password: ${LIESI_DB_PASSWORD:liesi}
     driver-class-name: ${LIESI_DB_DRIVER:org.postgresql.Driver}
-  flyway:
-    enabled: ${LIESI_FLYWAY_ENABLED:true}
-    locations: classpath:db/migration/liesi
-    table: flyway_schema_history_liesi
-    baseline-on-migrate: true
   autoconfigure:
     exclude:
       - org.redisson.spring.starter.RedissonAutoConfigurationV4
