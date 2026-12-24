@@ -20,7 +20,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerifier;
-import top.egon.cola.tianshi.zongren.auth.starter.ZongrenJwksKeySource;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanSessionStore;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -120,12 +120,7 @@ class LiesiPlatformIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class TestJwksConfiguration {
 
-        @Bean
-        ZongrenJwksKeySource testZongrenJwksKeySource() {
-            return () -> Map.of(LiesiJwtTestSupport.ZONGREN_KID, LiesiJwtTestSupport.zongrenPublicKey());
-        }
-
-        @Bean
+        @Bean("tianquanJwksKeySource")
         TianquanJwtVerifier.JwksKeySource testTianquanJwksKeySource() {
             return () -> Map.of(LiesiJwtTestSupport.TIANQUAN_KID, LiesiJwtTestSupport.tianquanPublicKey());
         }
@@ -133,6 +128,9 @@ class LiesiPlatformIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private TianquanSessionStore tianquanSessionStore;
 
     @BeforeEach
     void resetCaptures() {
@@ -143,10 +141,10 @@ class LiesiPlatformIntegrationTest {
 
     @Test
     void strictThreePlaneAuthIsolationAndAcceptLanguageLocalization() throws Exception {
-        String customerJwt = LiesiJwtTestSupport.signCustomerToken(
+        String customerJwt = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 1001L, "reader1@example.com", false, "smart-reader", "desktop", "dev-01"
         );
-        String staffJwt = LiesiJwtTestSupport.signStaffToken(1L, "control", 99L, "ops-admin", true);
+        String staffJwt = LiesiJwtTestSupport.signStaffToken(tianquanSessionStore, 1L, "control", 99L, "ops-admin", true);
         String m2mJwt = LiesiJwtTestSupport.signServiceToken("zongren-service", "liesi", "liesi:trigger");
 
         // Unauthenticated requests rejected with 401
@@ -210,10 +208,10 @@ class LiesiPlatformIntegrationTest {
 
     @Test
     void preSeededCampaignsEduEligibilityDuplicateGuardAndBoduFulfillment() throws Exception {
-        String nonEduJwt = LiesiJwtTestSupport.signCustomerToken(
+        String nonEduJwt = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 2001L, "user@gmail.com", false, "smart-reader", "desktop", "dev-2001"
         );
-        String eduJwt = LiesiJwtTestSupport.signCustomerToken(
+        String eduJwt = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 2002L, "researcher@stanford.edu", true, "smart-reader", "desktop", "dev-2002"
         );
 
@@ -273,13 +271,13 @@ class LiesiPlatformIntegrationTest {
 
     @Test
     void redeemPreSeededSmartReader2026AndAdminSingleUseBatchFlow() throws Exception {
-        String customer1 = LiesiJwtTestSupport.signCustomerToken(
+        String customer1 = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 3001L, "c1@example.com", false, "smart-reader", "desktop", "dev-3001"
         );
-        String customer2 = LiesiJwtTestSupport.signCustomerToken(
+        String customer2 = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 3002L, "c2@example.com", false, "smart-reader", "desktop", "dev-3002"
         );
-        String staffJwt = LiesiJwtTestSupport.signStaffToken(1L, "control", 10L, "marketing-lead", true);
+        String staffJwt = LiesiJwtTestSupport.signStaffToken(tianquanSessionStore, 1L, "control", 10L, "marketing-lead", true);
 
         // Redeem pre-seeded SMARTREADER2026 (input lowercase to verify uppercase normalization)
         mockMvc.perform(post("/api/v1/liesi/app/redeem")
@@ -356,16 +354,16 @@ class LiesiPlatformIntegrationTest {
 
     @Test
     void bilateralReferralFlowAndPendingRetryRecovery() throws Exception {
-        String inviterJwt = LiesiJwtTestSupport.signCustomerToken(
+        String inviterJwt = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 4001L, "inviter@example.com", false, "smart-reader", "desktop", "device-A"
         );
-        String inviteeJwt = LiesiJwtTestSupport.signCustomerToken(
+        String inviteeJwt = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 4002L, "invitee@example.com", false, "smart-reader", "desktop", "device-B"
         );
-        String sameDeviceAbuseJwt = LiesiJwtTestSupport.signCustomerToken(
+        String sameDeviceAbuseJwt = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 4003L, "clone@example.com", false, "smart-reader", "desktop", "device-B"
         );
-        String staffJwt = LiesiJwtTestSupport.signStaffToken(1L, "control", 10L, "ops-admin", true);
+        String staffJwt = LiesiJwtTestSupport.signStaffToken(tianquanSessionStore, 1L, "control", 10L, "ops-admin", true);
 
         // 1. Customer A generates deterministic 8-char inviteCode
         MvcResult meRes = mockMvc.perform(get("/api/v1/liesi/app/referrals/me")
@@ -455,9 +453,9 @@ class LiesiPlatformIntegrationTest {
 
     @Test
     void adminCampaignCrudPublicPromoBatchAndInternalM2mTrigger() throws Exception {
-        String staffJwt = LiesiJwtTestSupport.signStaffToken(1L, "control", 10L, "ops-admin", true);
+        String staffJwt = LiesiJwtTestSupport.signStaffToken(tianquanSessionStore, 1L, "control", 10L, "ops-admin", true);
         String m2mJwt = LiesiJwtTestSupport.signServiceToken("zongren-service", "liesi", "liesi:trigger");
-        String customerJwt = LiesiJwtTestSupport.signCustomerToken(
+        String customerJwt = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 6001L, "promo@example.com", false, "smart-reader", "desktop", "dev-6001"
         );
 

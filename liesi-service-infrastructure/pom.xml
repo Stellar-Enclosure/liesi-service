@@ -19,10 +19,6 @@
         </dependency>
         <dependency>
             <groupId>top.egon</groupId>
-            <artifactId>zongren-auth-starter</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>top.egon</groupId>
             <artifactId>liesi-service-domain</artifactId>
         </dependency>
         <dependency>

@@ -6,6 +6,10 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanCustomerSessionRecordVO;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerifier;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanSessionRecordVO;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanSessionStore;
 
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -18,19 +22,12 @@ import java.util.UUID;
 
 final class LiesiJwtTestSupport {
 
-    static final String ZONGREN_KID = "zr-test-key-2026";
     static final String TIANQUAN_KID = "tq-test-key-2026";
-    static final String ZONGREN_ISSUER = "https://zongren.stellar.internal";
     static final String TIANQUAN_ISSUER = "https://tianquan.stellar.internal";
 
-    static final KeyPair ZONGREN_KEY_PAIR = generateRsaKeyPair();
     static final KeyPair TIANQUAN_KEY_PAIR = generateRsaKeyPair();
 
     private LiesiJwtTestSupport() {
-    }
-
-    static RSAPublicKey zongrenPublicKey() {
-        return (RSAPublicKey) ZONGREN_KEY_PAIR.getPublic();
     }
 
     static RSAPublicKey tianquanPublicKey() {
@@ -38,6 +35,7 @@ final class LiesiJwtTestSupport {
     }
 
     static String signCustomerToken(
+            TianquanSessionStore sessionStore,
             long tenantId,
             long customerId,
             String email,
@@ -48,56 +46,130 @@ final class LiesiJwtTestSupport {
     ) {
         try {
             Instant now = Instant.now();
+            String atJti = "tq-cust-at-" + UUID.randomUUID();
+            String rtJti = "tq-cust-rt-" + UUID.randomUUID();
+            String sid = "csid-" + UUID.randomUUID();
+            String normalizedChannel = TianquanCustomerSessionRecordVO.normalizeTocChannel(channel);
+            String normalizedDeviceId = TianquanCustomerSessionRecordVO.normalizeDeviceId(deviceId);
+
+            sessionStore.saveCustomerDeviceSession(
+                    tenantId,
+                    customerId,
+                    new TianquanCustomerSessionRecordVO(
+                            sid,
+                            normalizedChannel,
+                            normalizedDeviceId,
+                            appCode,
+                            atJti,
+                            null,
+                            0L,
+                            rtJti,
+                            null,
+                            0L,
+                            now.plusSeconds(900).toString(),
+                            now.plusSeconds(86400).toString(),
+                            now.toString(),
+                            now.getEpochSecond(),
+                            "127.0.0.1",
+                            "JUnit",
+                            email,
+                            "",
+                            "Reader",
+                            eduVerified
+                    ),
+                    10,
+                    86400L
+            );
+
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
-                    .issuer(ZONGREN_ISSUER)
-                    .subject(String.valueOf(customerId))
-                    .audience(List.of("stellar-toc"))
+                    .issuer(TIANQUAN_ISSUER)
+                    .subject("c:" + customerId)
+                    .audience(List.of(TianquanJwtVerifier.AUDIENCE_TOC))
                     .issueTime(Date.from(now))
                     .expirationTime(Date.from(now.plusSeconds(900)))
-                    .jwtID("zr-at-" + UUID.randomUUID())
-                    .claim("sub_type", "CUSTOMER")
-                    .claim("token_use", "access")
+                    .jwtID(atJti)
+                    .claim("sub_type", TianquanJwtVerifier.SUB_TYPE_CUSTOMER)
                     .claim("tid", tenantId)
+                    .claim("tcode", "control")
                     .claim("cid", customerId)
+                    .claim("sid", sid)
                     .claim("email", email)
+                    .claim("nickname", "Reader")
                     .claim("edu", eduVerified)
                     .claim("app", appCode)
-                    .claim("ch", channel)
-                    .claim("did", deviceId)
+                    .claim("ch", normalizedChannel)
+                    .claim("did", normalizedDeviceId)
                     .build();
             JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256)
-                    .type(new JOSEObjectType("at+jwt"))
-                    .keyID(ZONGREN_KID)
+                    .type(new JOSEObjectType(TianquanJwtVerifier.TYP_ACCESS))
+                    .keyID(TIANQUAN_KID)
                     .build();
             SignedJWT jwt = new SignedJWT(header, claims);
-            jwt.sign(new RSASSASigner((RSAPrivateKey) ZONGREN_KEY_PAIR.getPrivate()));
+            jwt.sign(new RSASSASigner((RSAPrivateKey) TIANQUAN_KEY_PAIR.getPrivate()));
             return jwt.serialize();
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to sign customer test JWT", ex);
         }
     }
 
-    static String signStaffToken(long tenantId, String tenantCode, long userId, String username, boolean superAdmin) {
+    static String signStaffToken(
+            TianquanSessionStore sessionStore,
+            long tenantId,
+            String tenantCode,
+            long userId,
+            String username,
+            boolean superAdmin
+    ) {
         try {
             Instant now = Instant.now();
+            String atJti = "tq-at-" + UUID.randomUUID();
+            String rtJti = "tq-rt-" + UUID.randomUUID();
+            String sid = "sid-" + UUID.randomUUID();
+
+            sessionStore.saveSession(
+                    tenantId,
+                    userId,
+                    "web",
+                    new TianquanSessionRecordVO(
+                            sid,
+                            atJti,
+                            null,
+                            0L,
+                            rtJti,
+                            null,
+                            0L,
+                            now.plusSeconds(900).toString(),
+                            now.plusSeconds(86400).toString(),
+                            now.toString(),
+                            "127.0.0.1",
+                            "JUnit",
+                            tenantCode,
+                            username,
+                            superAdmin,
+                            1L,
+                            1L
+                    ),
+                    86400L
+            );
+
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
                     .issuer(TIANQUAN_ISSUER)
                     .subject(String.valueOf(userId))
                     .audience(List.of("stellar-portal"))
                     .issueTime(Date.from(now))
                     .expirationTime(Date.from(now.plusSeconds(900)))
-                    .jwtID("tq-at-" + UUID.randomUUID())
-                    .claim("sub_type", "USER")
+                    .jwtID(atJti)
+                    .claim("sub_type", TianquanJwtVerifier.SUB_TYPE_USER)
                     .claim("tid", tenantId)
                     .claim("tcode", tenantCode)
-                    .claim("sid", "sid-" + UUID.randomUUID())
+                    .claim("sid", sid)
                     .claim("ch", "web")
                     .claim("uname", username)
                     .claim("sa", superAdmin)
                     .claim("roles", List.of("LIESI_OPS_ADMIN"))
                     .build();
             JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256)
-                    .type(new JOSEObjectType("at+jwt"))
+                    .type(new JOSEObjectType(TianquanJwtVerifier.TYP_ACCESS))
                     .keyID(TIANQUAN_KID)
                     .build();
             SignedJWT jwt = new SignedJWT(header, claims);
@@ -118,14 +190,14 @@ final class LiesiJwtTestSupport {
                     .issueTime(Date.from(now))
                     .expirationTime(Date.from(now.plusSeconds(1800)))
                     .jwtID("tq-m2m-" + UUID.randomUUID())
-                    .claim("sub_type", "CLIENT")
+                    .claim("sub_type", TianquanJwtVerifier.SUB_TYPE_CLIENT)
                     .claim("client_id", clientId)
                     .claim("scope", scope)
                     .claim("tid", 1L)
                     .claim("tcode", "control")
                     .build();
             JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256)
-                    .type(new JOSEObjectType("at+jwt"))
+                    .type(new JOSEObjectType(TianquanJwtVerifier.TYP_ACCESS))
                     .keyID(TIANQUAN_KID)
                     .build();
             SignedJWT jwt = new SignedJWT(header, claims);

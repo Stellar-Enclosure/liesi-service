@@ -18,10 +18,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import top.egon.cola.platform.tianquan.auth.starter.TianquanJwtVerifier;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanSessionStore;
 import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanCompiledScopeVO;
 import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanDataScopeProvider;
 import top.egon.cola.platform.tianquan.auth.starter.datascope.TianquanMeDataScopeVO;
-import top.egon.cola.tianshi.zongren.auth.starter.ZongrenJwksKeySource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -50,12 +50,7 @@ class LiesiDataScopeIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class TestConfig {
 
-        @Bean
-        ZongrenJwksKeySource dsTestZongrenJwksKeySource() {
-            return () -> Map.of(LiesiJwtTestSupport.ZONGREN_KID, LiesiJwtTestSupport.zongrenPublicKey());
-        }
-
-        @Bean
+        @Bean("tianquanJwksKeySource")
         TianquanJwtVerifier.JwksKeySource dsTestTianquanJwksKeySource() {
             return () -> Map.of(LiesiJwtTestSupport.TIANQUAN_KID, LiesiJwtTestSupport.tianquanPublicKey());
         }
@@ -69,6 +64,9 @@ class LiesiDataScopeIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private TianquanSessionStore tianquanSessionStore;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -133,7 +131,7 @@ class LiesiDataScopeIntegrationTest {
         TianquanCompiledScopeVO deptAndSubA = TianquanCompiledScopeVO.of(
                 "DEPT_AND_SUB", false, false, List.of(), List.of(101L, 102L)
         );
-        String deptAMgrJwt = LiesiJwtTestSupport.signStaffToken(1L, "control", 501L, "liesi_dept_a", false);
+        String deptAMgrJwt = LiesiJwtTestSupport.signStaffToken(tianquanSessionStore, 1L, "control", 501L, "liesi_dept_a", false);
         TOKEN_SCOPES.put(deptAMgrJwt, new TianquanMeDataScopeVO(
                 1L, "control", false, false, 501L, 501L, "liesi_dept_a", "Dept A Mgr",
                 10L, 101L, List.of(), List.of(10L), List.of(101L),
@@ -152,7 +150,7 @@ class LiesiDataScopeIntegrationTest {
                 )
         ));
 
-        String readOnlyJwt = LiesiJwtTestSupport.signStaffToken(1L, "control", 502L, "liesi_viewer", false);
+        String readOnlyJwt = LiesiJwtTestSupport.signStaffToken(tianquanSessionStore, 1L, "control", 502L, "liesi_viewer", false);
         TOKEN_SCOPES.put(readOnlyJwt, new TianquanMeDataScopeVO(
                 1L, "control", false, false, 502L, 502L, "liesi_viewer", "Viewer",
                 10L, 101L, List.of(), List.of(10L), List.of(101L),
@@ -163,7 +161,7 @@ class LiesiDataScopeIntegrationTest {
                 Map.of()
         ));
 
-        String superAdminJwt = LiesiJwtTestSupport.signStaffToken(1L, "control", 1L, "super.admin", true);
+        String superAdminJwt = LiesiJwtTestSupport.signStaffToken(tianquanSessionStore, 1L, "control", 1L, "super.admin", true);
         TOKEN_SCOPES.put(superAdminJwt, new TianquanMeDataScopeVO(
                 1L, "control", true, false, 1L, 1L, "super.admin", "Super Admin",
                 10L, 100L, List.of(), List.of(), List.of(),
@@ -346,7 +344,7 @@ class LiesiDataScopeIntegrationTest {
                 .andExpect(status().isForbidden());
 
         // 5. Fail-closed: unresolved staff DataScope -> HTTP 403
-        String unresolvedJwt = LiesiJwtTestSupport.signStaffToken(1L, "control", 999L, "unknown.staff", false);
+        String unresolvedJwt = LiesiJwtTestSupport.signStaffToken(tianquanSessionStore, 1L, "control", 999L, "unknown.staff", false);
         mockMvc.perform(get("/api/v1/liesi/admin/campaigns")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + unresolvedJwt))
                 .andExpect(status().isForbidden());
@@ -360,7 +358,7 @@ class LiesiDataScopeIntegrationTest {
         assertThat(superCamps).contains("SR_WELCOME_2026", "DS_CAMP_A", "DS_CAMP_A1", "DS_CAMP_B", "DS_CAMP_NEW_A");
 
         // 7. C-end /app/** endpoints remain completely unaffected by ToB Staff DataScope!
-        String customerJwt = LiesiJwtTestSupport.signCustomerToken(
+        String customerJwt = LiesiJwtTestSupport.signCustomerToken(tianquanSessionStore, 
                 1L, 8888L, "toc.liesi@example.com", false, "smart-reader", "desktop", "dev-8888"
         );
         MvcResult appCampsRes = mockMvc.perform(get("/api/v1/liesi/app/campaigns")

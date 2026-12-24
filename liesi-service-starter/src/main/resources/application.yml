@@ -31,24 +31,6 @@ spring:
     serialization:
       write-dates-as-timestamps: false
 
-zongren:
-  auth:
-    enabled: true
-    issuer: ${ZONGREN_JWT_ISSUER:https://zongren.stellar.internal}
-    jwks-uri: ${ZONGREN_JWKS_URI:http://zongren-service:8080/.well-known/jwks.json}
-    audience: ${ZONGREN_JWT_AUDIENCE:stellar-toc}
-    trust-cert-path: ${TIANQUAN_AUTH_TRUST_CERT_PATH:/etc/stellar/trust/ca.crt}
-    redis:
-      enabled: ${TIANQUAN_AUTH_REDIS_ENABLED:false}
-      cluster: ${TIANQUAN_AUTH_REDIS_CLUSTER:true}
-      ssl: ${TIANQUAN_AUTH_REDIS_SSL:true}
-      host: ${TIANQUAN_AUTH_REDIS_HOST:redis-test-leader.data-test.svc.cluster.local}
-      port: ${TIANQUAN_AUTH_REDIS_PORT:6379}
-      username: ${TIANQUAN_AUTH_REDIS_USERNAME:}
-      password: ${TIANQUAN_AUTH_REDIS_PASSWORD:}
-      trust-cert-path: ${TIANQUAN_AUTH_REDIS_TRUST_CERT_PATH:/etc/stellar/trust/ca.crt}
-      key-prefix: ${ZONGREN_SESSION_REDIS_KEY_PREFIX:stellar:zr:sess}
-
 liesi:
   bodu:
     internal-base-url: ${BODU_INTERNAL_BASE_URL:http://bodu-service:8080}

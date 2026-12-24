@@ -6,25 +6,15 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import top.egon.cola.platform.tianquan.auth.starter.TianquanAuthAutoConfiguration;
 import top.egon.cola.platform.tianquan.auth.starter.TianquanAuthProperties;
 import top.egon.cola.platform.tianquan.auth.starter.TianquanClientCredentialsClient;
 import top.egon.cola.tianshi.liesi.domain.gateway.BoduRewardGateway;
-import top.egon.cola.tianshi.liesi.domain.gateway.CustomerTokenVerifier;
-import top.egon.cola.tianshi.liesi.infrastructure.auth.ZongrenCustomerJwtVerifier;
 import top.egon.cola.tianshi.liesi.infrastructure.gateway.HttpBoduRewardGateway;
-import top.egon.cola.tianshi.zongren.auth.starter.ZongrenAuthAutoConfiguration;
 
-@AutoConfiguration(after = ZongrenAuthAutoConfiguration.class)
+@AutoConfiguration(after = TianquanAuthAutoConfiguration.class)
 @EnableConfigurationProperties(LiesiProperties.class)
 public class LiesiInfrastructureConfiguration {
-
-    @Bean("liesiCustomerTokenVerifier")
-    @ConditionalOnMissingBean(CustomerTokenVerifier.class)
-    public CustomerTokenVerifier liesiCustomerTokenVerifier(
-            top.egon.cola.tianshi.zongren.auth.starter.ZongrenCustomerJwtVerifier starterVerifier
-    ) {
-        return new ZongrenCustomerJwtVerifier(starterVerifier);
-    }
 
     @Bean("boduRewardGateway")
     @ConditionalOnMissingBean(BoduRewardGateway.class)
