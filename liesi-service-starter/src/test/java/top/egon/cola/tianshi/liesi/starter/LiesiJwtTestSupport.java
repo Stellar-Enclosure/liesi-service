@@ -155,7 +155,7 @@ final class LiesiJwtTestSupport {
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
                     .issuer(TIANQUAN_ISSUER)
                     .subject(String.valueOf(userId))
-                    .audience(List.of("stellar-portal"))
+                    .audience(List.of("liesi"))
                     .issueTime(Date.from(now))
                     .expirationTime(Date.from(now.plusSeconds(900)))
                     .jwtID(atJti)
